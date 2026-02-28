@@ -1,0 +1,235 @@
+# DAX Measures Reference – E-Commerce Sales Dashboard
+# ═══════════════════════════════════════════════════════
+# Copy-paste these into Power BI Desktop → Modeling → New Measure
+# All measures reference the "Sales" table and related dimension tables.
+
+
+# ─────────────────────── REVENUE & PROFIT ───────────────────────
+
+# Total Revenue
+Total Revenue = SUM('Sales'[Sales])
+
+# Total Profit
+Total Profit = SUM('Sales'[Profit])
+
+# Profit Margin (%)
+Profit Margin % =
+    DIVIDE(
+        [Total Profit],
+        [Total Revenue],
+        0
+    ) * 100
+
+# Total Cost (derived)
+Total Cost = [Total Revenue] - [Total Profit]
+
+# Average Order Value
+Average Order Value =
+    DIVIDE(
+        [Total Revenue],
+        DISTINCTCOUNT('Sales'[Order ID]),
+        0
+    )
+
+# Revenue per Unit
+Revenue per Unit =
+    DIVIDE(
+        [Total Revenue],
+        SUM('Sales'[Quantity]),
+        0
+    )
+
+
+# ──────────────────── YEAR-OVER-YEAR ANALYSIS ──────────────────
+
+# Previous Year Revenue
+PY Revenue =
+    CALCULATE(
+        [Total Revenue],
+        SAMEPERIODLASTYEAR('Calendar'[Date])
+    )
+
+# Revenue YoY Growth %
+Revenue YoY Growth % =
+    VAR _CurrentYear = [Total Revenue]
+    VAR _PrevYear = [PY Revenue]
+    RETURN
+        DIVIDE(
+            _CurrentYear - _PrevYear,
+            _PrevYear,
+            0
+        ) * 100
+
+# Previous Year Profit
+PY Profit =
+    CALCULATE(
+        [Total Profit],
+        SAMEPERIODLASTYEAR('Calendar'[Date])
+    )
+
+# Profit YoY Growth %
+Profit YoY Growth % =
+    DIVIDE(
+        [Total Profit] - [PY Profit],
+        [PY Profit],
+        0
+    ) * 100
+
+
+# ──────────────────── RUNNING TOTALS ───────────────────────────
+
+# YTD Revenue
+YTD Revenue =
+    TOTALYTD(
+        [Total Revenue],
+        'Calendar'[Date]
+    )
+
+# YTD Profit
+YTD Profit =
+    TOTALYTD(
+        [Total Profit],
+        'Calendar'[Date]
+    )
+
+# MTD Revenue
+MTD Revenue =
+    TOTALMTD(
+        [Total Revenue],
+        'Calendar'[Date]
+    )
+
+# Running Total Revenue
+Running Total Revenue =
+    CALCULATE(
+        [Total Revenue],
+        FILTER(
+            ALL('Calendar'[Date]),
+            'Calendar'[Date] <= MAX('Calendar'[Date])
+        )
+    )
+
+
+# ──────────────────── ORDER METRICS ────────────────────────────
+
+# Total Orders
+Total Orders = DISTINCTCOUNT('Sales'[Order ID])
+
+# Total Quantity Sold
+Total Quantity = SUM('Sales'[Quantity])
+
+# Average Discount
+Average Discount =
+    AVERAGE('Sales'[Discount]) * 100
+
+# Orders with Discount
+Discounted Orders =
+    CALCULATE(
+        [Total Orders],
+        'Sales'[Discount] > 0
+    )
+
+# Discount Rate (% of orders discounted)
+Discount Rate % =
+    DIVIDE(
+        [Discounted Orders],
+        [Total Orders],
+        0
+    ) * 100
+
+
+# ──────────────────── CUSTOMER METRICS ─────────────────────────
+
+# Total Customers
+Total Customers = DISTINCTCOUNT('Sales'[Customer ID])
+
+# Revenue per Customer
+Revenue per Customer =
+    DIVIDE(
+        [Total Revenue],
+        [Total Customers],
+        0
+    )
+
+# Profit per Customer
+Profit per Customer =
+    DIVIDE(
+        [Total Profit],
+        [Total Customers],
+        0
+    )
+
+# New Customers (first order in selected period)
+New Customers =
+    CALCULATE(
+        DISTINCTCOUNT('Sales'[Customer ID]),
+        FILTER(
+            'Sales',
+            'Sales'[Order Date] =
+                CALCULATE(
+                    MIN('Sales'[Order Date]),
+                    ALLEXCEPT('Sales', 'Sales'[Customer ID])
+                )
+        )
+    )
+
+
+# ──────────────────── PRODUCT ANALYSIS ─────────────────────────
+
+# Total Products Sold
+Total Products = DISTINCTCOUNT('Sales'[Product ID])
+
+# Best Seller Revenue
+Best Seller Revenue =
+    MAXX(
+        SUMMARIZE(
+            'Sales',
+            'Sales'[Product Name],
+            "ProdRevenue", [Total Revenue]
+        ),
+        [ProdRevenue]
+    )
+
+# Category Contribution %
+Category Contribution % =
+    DIVIDE(
+        [Total Revenue],
+        CALCULATE([Total Revenue], ALL('Sales'[Category])),
+        0
+    ) * 100
+
+
+# ──────────────────── SHIPPING METRICS ─────────────────────────
+
+# Average Shipping Days
+Avg Ship Days =
+    AVERAGE('Sales'[Ship Days])
+
+# Same Day Delivery %
+Same Day Delivery % =
+    DIVIDE(
+        CALCULATE(COUNTROWS('Sales'), 'Sales'[Ship Mode] = "Same Day"),
+        COUNTROWS('Sales'),
+        0
+    ) * 100
+
+
+# ──────────────────── CONDITIONAL FORMATTING HELPERS ───────────
+
+# Profit Status (for conditional formatting)
+Profit Status =
+    SWITCH(
+        TRUE(),
+        [Profit Margin %] >= 20, "High",
+        [Profit Margin %] >= 10, "Medium",
+        [Profit Margin %] >= 0,  "Low",
+        "Negative"
+    )
+
+# Revenue Trend Direction
+Revenue Trend =
+    IF(
+        [Revenue YoY Growth %] > 0,
+        "▲ Growing",
+        "▼ Declining"
+    )
